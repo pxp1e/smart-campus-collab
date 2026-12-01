@@ -1,0 +1,7 @@
+*   63a11da 01 Dec 18:37 pxp1e: Merge pull request #3 from pxp1e/fix/duration-feedback
+|\  
+| * fd1811e 01 Dec 18:13 Ganibek Mariya: Address AI review T1, T2: round minutes up, no trailing period (refs #1, #2)
+| * c6b6657 01 Dec 18:11 Ganibek Mariya: Add regression tests for 0, 120, 121 minutes and unchanged booking rules (refs #2)
+| * 21bed1c 01 Dec 18:11 Ganibek Mariya: Improve TOO_LONG feedback: show requested minutes and latest allowed end time (fixes #1)
+|/  
+* c4c4782 01 Dec 18:10 Ganibek Mariya: Baseline: Smart Campus room availability checker (Practice 11 final version) + README setup/test, .gitignore
