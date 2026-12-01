@@ -11,8 +11,8 @@ function tooLongMessage(start, durationMin) {
   const latest = new Date(start.getTime() + config.MAX_DURATION_MIN * 60000);
   const hh = String(latest.getHours()).padStart(2, "0");
   const mm = String(latest.getMinutes()).padStart(2, "0");
-  return `Requested ${Math.round(durationMin)} minutes, but the maximum is ${config.MAX_DURATION_MIN} minutes. ` +
-    `Choose an end time no later than ${hh}:${mm}.`;
+  return `Requested ${Math.ceil(durationMin)} minutes, but the maximum is ${config.MAX_DURATION_MIN} minutes. ` +
+    `Choose an end time no later than ${hh}:${mm}`;
 }
 
 function checkAvailability(room, bookings, request, now) {

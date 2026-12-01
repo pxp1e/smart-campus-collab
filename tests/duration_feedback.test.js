@@ -21,7 +21,7 @@ test("D03 duration 121 minutes: TOO_LONG with requested minutes and latest end t
   const r = check("16:00", "18:01");
   assert.equal(r.available, false);
   assert.equal(r.code, "TOO_LONG");
-  assert.equal(r.reason, "Requested 121 minutes, but the maximum is 120 minutes. Choose an end time no later than 18:00.");
+  assert.equal(r.reason, "Requested 121 minutes, but the maximum is 120 minutes. Choose an end time no later than 18:00");
 });
 test("D04 overlap is still unavailable", () => {
   assert.equal(check("12:30", "13:30").code, "OVERLAP");
@@ -38,4 +38,16 @@ test("D07 existing bookings stay unchanged after every check", () => {
   const before = JSON.stringify(b);
   for (const [s, e] of [["16:00", "16:00"], ["16:00", "18:00"], ["16:00", "18:01"], ["12:30", "13:30"]]) check(s, e, room, b);
   assert.equal(JSON.stringify(b), before);
+});
+test("D08 overrun of a few seconds is still reported as 121 minutes", () => {
+  const r = checkAvailability(room, fresh(), { start: at("16:00"), end: "2026-10-27T18:00:20" }, NOW);
+  assert.equal(r.code, "TOO_LONG");
+  assert.match(r.reason, /^Requested 121 minutes/);
+});
+test("D09 fallback explanation for TOO_LONG has no double period", async () => {
+  const X = require("../src/explain");
+  const req = { start: at("16:00"), end: at("18:01") };
+  const dec = checkAvailability(room, fresh(), req, NOW);
+  const out = await X.explainAvailability(dec, req, room, X.createMockAdapter("fail"));
+  assert.ok(!JSON.stringify(out).includes(".."), JSON.stringify(out));
 });
