@@ -1,0 +1,4 @@
+$ node --test --test-name-pattern="X13" tests/explain.test.js   # AFTER fix
+ok 1 - X13 (review F4) negative phrasings are rejected for an AVAILABLE decision
+# pass 1
+# fail 0

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Campus - Room Availability</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #f4f6f8; color: #1d2733; }
+  main { max-width: 520px; margin: 0 auto; padding: 24px 16px; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  .sub { color: #5b6876; margin: 0 0 20px; font-size: .95rem; }
+  .card { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 16px; }
+  label { display: block; font-weight: 600; margin: 10px 0 4px; font-size: .9rem; }
+  input { width: 100%; padding: 10px; font-size: 1rem; border: 1px solid #c8d0d8; border-radius: 8px; }
+  .row { display: flex; gap: 12px; } .row > div { flex: 1; }
+  button { width: 100%; margin-top: 16px; padding: 12px; font-size: 1rem; font-weight: 600;
+           border: 0; border-radius: 8px; background: #2457c5; color: #fff; cursor: pointer; }
+  #result { padding: 14px; border-radius: 8px; font-weight: 600; display: none; }
+  #result.ok  { display: block; background: #e3f6e8; color: #17602f; border: 1px solid #9fd8b0; }
+  #result.bad { display: block; background: #fde8e8; color: #8a1c1c; border: 1px solid #f0a8a8; }
+  #explain { background: #fff; color: #2457c5; border: 2px solid #2457c5; margin-top: 10px; }
+  #explain:disabled { color: #9aa6b2; border-color: #c8d0d8; cursor: not-allowed; }
+  #explanation { display: none; margin-top: 10px; padding: 12px 14px; border-radius: 8px; background: #eef4ff;
+                 border: 1px solid #b9cdf5; color: #1d2733; font-size: .95rem; overflow-wrap: anywhere; }
+  #explanation.show { display: block; } #explanation small { display: block; color: #5b6876; margin-top: 6px; }
+  ul { padding-left: 18px; margin: 6px 0 0; } li { margin: 4px 0; }
+  @media (max-width: 420px) { .row { flex-direction: column; gap: 0; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Room availability</h1>
+  <p class="sub" id="roomName"></p>
+
+  <div class="card">
+    <label for="date">Date</label>
+    <input type="date" id="date" value="2026-10-27">
+    <div class="row">
+      <div><label for="start">Start</label><input type="time" id="start" value="13:00"></div>
+      <div><label for="end">End</label><input type="time" id="end" value="14:00"></div>
+    </div>
+    <button id="check">Check availability</button>
+  </div>
+
+  <div id="result" role="status" aria-live="polite"></div>
+  <button id="explain" disabled>Explain availability</button>
+  <div id="explanation" aria-live="polite"></div>
+
+  <div class="card">
+    <strong>Existing bookings</strong>
+    <ul id="list"></ul>
+    <p class="sub" style="margin:8px 0 0">Fixed time: 27 Oct 2026, 10:00 · Max 120 min</p>
+  </div>
+</main>
+<script src="src/data.js"></script>
+<script src="src/availability.js"></script>
+<script src="src/explain.js"></script>
+<script>
+  const d = window.SmartCampusData;
+  document.getElementById("roomName").textContent = d.room.name;
+  const t = s => s.slice(11, 16);
+  document.getElementById("list").innerHTML = d.bookings
+    .map(b => `<li>${b.id}: ${t(b.start)}-${t(b.end)}</li>`).join("");
+
+  document.getElementById("check").addEventListener("click", () => {
+    const day = document.getElementById("date").value;
+    const s = document.getElementById("start").value;
+    const e = document.getElementById("end").value;
+    const box = document.getElementById("result");
+    // Review F1: forget the previous decision first, so an old explanation can never be shown again
+    lastDecision = null; lastRequest = null;
+    explainBtn.disabled = true; expBox.className = ""; expBox.textContent = "";
+    if (!day || !s || !e) {
+      box.className = "bad"; box.textContent = "✗ Fill in date, start and end."; return;
+    }
+    lastRequest = { start: `${day}T${s}:00`, end: `${day}T${e}:00` };
+    lastDecision = checkAvailability(d.room, d.bookings, lastRequest, d.NOW);
+    const r = lastDecision;
+    box.className = r.available ? "ok" : "bad";
+    box.textContent = r.available ? "✓ Available" : `✗ Unavailable - ${r.reason}`;
+    explainBtn.disabled = false;
+    expBox.className = ""; expBox.textContent = "";
+  });
+
+  // Optional explanation (mock LLM). ?mock=fail|timeout|slow|empty|long|contradict is for testing only.
+  const X = window.SmartCampusExplain;
+  const mode = new URLSearchParams(location.search).get("mock") || "ok";
+  const adapter = X.createMockAdapter(mode);
+  const explainBtn = document.getElementById("explain");
+  const expBox = document.getElementById("explanation");
+  let lastDecision = null, lastRequest = null;
+
+  explainBtn.addEventListener("click", async () => {
+    if (!lastDecision) return;
+    explainBtn.disabled = true;
+    expBox.className = "show"; expBox.textContent = "Preparing explanation...";
+    const out = await X.explainAvailability(lastDecision, lastRequest, d.room, adapter,
+      { maxDurationMin: d.MAX_DURATION_MIN });
+    expBox.textContent = out.text;
+    const note = document.createElement("small");
+    note.textContent = out.source === "model" ? "AI explanation (mock model) - the decision above is final."
+                                              : "Standard explanation (AI unavailable) - the decision above is final.";
+    expBox.appendChild(note);
+    explainBtn.disabled = false;
+  });
+</script>
+</body>
+</html>

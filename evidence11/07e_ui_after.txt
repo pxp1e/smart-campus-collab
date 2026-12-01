@@ -1,0 +1,42 @@
+$ python3 ui_tests.py   # rerun AFTER fixes
+U1_available_desktop | 1280px mock=ok | button disabled before check: True
+   decision: ✓ Available
+   explain button disabled: False | wait 0.2s
+   explanation: Room 301 is available on 2026-10-27 13:00-14:00 because no existing booking overlaps this time. / AI explanation (mock model) - the decision above is final.
+   decision unchanged after explain: True | horizontal overflow: no
+U2_overlap_mobile | 390px mock=ok | button disabled before check: True
+   decision: ✗ Unavailable - Overlaps booking B1
+   explain button disabled: False | wait 0.2s
+   explanation: Room 301 is unavailable on 2026-10-27 12:30-13:30 because it overlaps booking B1 (12:00-13:00). Please choose a time that does not overlap it. / AI explanation (mock model) - the decision above is final.
+   decision unchanged after explain: True | horizontal overflow: no
+U3_past_mobile | 390px mock=ok | button disabled before check: True
+   decision: ✗ Unavailable - Request is in the past
+   explain button disabled: False | wait 0.2s
+   explanation: Room 301 cannot be booked for 2026-10-27 08:00-08:30 because this time is in the past. / AI explanation (mock model) - the decision above is final.
+   decision unchanged after explain: True | horizontal overflow: no
+U4_too_long_desktop | 1280px mock=ok | button disabled before check: True
+   decision: ✗ Unavailable - Maximum duration is 120 minutes
+   explain button disabled: False | wait 0.2s
+   explanation: Room 301 cannot be booked for 2026-10-27 16:00-18:30 because it is longer than the 120-minute maximum. / AI explanation (mock model) - the decision above is final.
+   decision unchanged after explain: True | horizontal overflow: no
+U5_api_failure_mobile | 390px mock=fail | button disabled before check: True
+   decision: ✗ Unavailable - Overlaps booking B1
+   explain button disabled: False | wait 0.1s
+   explanation: Explanation service unavailable. Room 301 (Main building) is unavailable: Overlaps booking B1. / Standard explanation (AI unavailable) - the decision above is final.
+   decision unchanged after explain: True | horizontal overflow: no
+U6_timeout_desktop | 1280px mock=timeout | button disabled before check: True
+   decision: ✓ Available
+   explain button disabled: False | wait 3.1s
+   explanation: Explanation service unavailable. Room 301 (Main building) is available for the requested time. / Standard explanation (AI unavailable) - the decision above is final.
+   decision unchanged after explain: True | horizontal overflow: no
+U7_contradict_mobile | 390px mock=contradict | button disabled before check: True
+   decision: ✓ Available
+   explain button disabled: False | wait 0.2s
+   explanation: Room 301 (Main building) is available for the requested time. / Standard explanation (AI unavailable) - the decision above is final.
+   decision unchanged after explain: True | horizontal overflow: no
+U8_stale_after_empty_input | 390px mock=ok | button disabled before check: True
+   decision: ✗ Fill in date, start and end.
+   explain button disabled: True | wait 0.0s
+   explanation: (button disabled)
+   decision unchanged after explain: True | horizontal overflow: no
+JS errors: none

@@ -1,0 +1,17 @@
+flowchart TD
+  U["Student enters date, start, end<br/>(index.html)"] --> C["Check availability"]
+  C --> D{"checkAvailability()<br/>src/availability.js<br/>DETERMINISTIC, authoritative"}
+  D --> R["Decision box<br/>available + code + reason"]
+  R --> B["Explain availability button<br/>(enabled only when a decision is shown)"]
+  B --> V1{"Valid decision?<br/>isValidDecision()"}
+  V1 -- no --> F["Fallback text from the decision"]
+  V1 -- yes --> X["buildContext()<br/>whitelisted facts only, strings cut to 40 chars"]
+  X --> P["SYSTEM_PROMPT (Prompt C) + JSON context"]
+  P --> A["mockLlmAdapter<br/>no network, no API key"]
+  A -- "error or > 3 s timeout" --> F
+  A -- text --> V2{"validateOutput()<br/>not empty, at most 300 chars,<br/>agrees with decision, names booking"}
+  V2 -- rejected --> F
+  V2 -- ok --> E["Explanation box<br/>'AI explanation - the decision above is final'"]
+  F --> E2["Explanation box<br/>'Standard explanation'"]
+  E -. "never changes" .-> R
+  E2 -. "never changes" .-> R

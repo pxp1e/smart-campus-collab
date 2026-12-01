@@ -1,0 +1,5 @@
+$ node --test --test-name-pattern="X13" tests/explain.test.js   # BEFORE fix
+not ok 1 - X13 (review F4) negative phrasings are rejected for an AVAILABLE decision
+    Room 301 isn't available right now.
+# pass 0
+# fail 1

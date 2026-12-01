@@ -1,0 +1,355 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index a615509..fe13a72 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -8,7 +8,8 @@
+   AC6 clear UI feedback on desktop and mobile.
+ 
+ ## Files
+-- Allowed to edit: `src/availability.js`, `src/data.js` (fictional data only), `index.html`, `tests/`, `README.md`.
++- Allowed to edit: `src/availability.js`, `src/data.js` (fictional data only), `src/explain.js`, `index.html`, `tests/`, `README.md`, `FEATURE_CONTRACT.md`.
++- The explanation feature uses only the mock adapter; a real LLM API or API keys need human approval and must never be in client code.
+ - Do not edit: `src/availability.buggy.js` (test fixture), `evidence/`, `evidence10/`, `.git/`.
+ 
+ ## Safe commands
+diff --git a/README.md b/README.md
+index a959e75..7f0c8d3 100644
+--- a/README.md
++++ b/README.md
+@@ -7,3 +7,4 @@ One room, fictional bookings, fixed time, Boolean decision. No login or database
+ - UI: open `index.html` in a browser.
+ - `src/availability.js` - fixed logic · `src/availability.buggy.js` - clean buggy copy
+ - `DEFECT_LOG.md` - defects and fixes · `evidence/` - real terminal output and screenshots
++- Optional "Explain availability" button (Practice #11): `src/explain.js`, mock LLM adapter, no network, no API key. Contract: `FEATURE_CONTRACT.md`. Test failure paths in the UI with `index.html?mock=fail` (also `timeout`, `slow`, `empty`, `long`, `contradict`).
+diff --git a/index.html b/index.html
+index 38c9bef..a1e9921 100644
+--- a/index.html
++++ b/index.html
+@@ -19,6 +19,11 @@
+   #result { padding: 14px; border-radius: 8px; font-weight: 600; display: none; }
+   #result.ok  { display: block; background: #e3f6e8; color: #17602f; border: 1px solid #9fd8b0; }
+   #result.bad { display: block; background: #fde8e8; color: #8a1c1c; border: 1px solid #f0a8a8; }
++  #explain { background: #fff; color: #2457c5; border: 2px solid #2457c5; margin-top: 10px; }
++  #explain:disabled { color: #9aa6b2; border-color: #c8d0d8; cursor: not-allowed; }
++  #explanation { display: none; margin-top: 10px; padding: 12px 14px; border-radius: 8px; background: #eef4ff;
++                 border: 1px solid #b9cdf5; color: #1d2733; font-size: .95rem; overflow-wrap: anywhere; }
++  #explanation.show { display: block; } #explanation small { display: block; color: #5b6876; margin-top: 6px; }
+   ul { padding-left: 18px; margin: 6px 0 0; } li { margin: 4px 0; }
+   @media (max-width: 420px) { .row { flex-direction: column; gap: 0; } }
+ </style>
+@@ -39,6 +44,8 @@
+   </div>
+ 
+   <div id="result" role="status" aria-live="polite"></div>
++  <button id="explain" disabled>Explain availability</button>
++  <div id="explanation" aria-live="polite"></div>
+ 
+   <div class="card">
+     <strong>Existing bookings</strong>
+@@ -48,6 +55,7 @@
+ </main>
+ <script src="src/data.js"></script>
+ <script src="src/availability.js"></script>
++<script src="src/explain.js"></script>
+ <script>
+   const d = window.SmartCampusData;
+   document.getElementById("roomName").textContent = d.room.name;
+@@ -63,10 +71,35 @@
+     if (!day || !s || !e) {
+       box.className = "bad"; box.textContent = "✗ Fill in date, start and end."; return;
+     }
+-    const r = checkAvailability(d.room, d.bookings,
+-      { start: `${day}T${s}:00`, end: `${day}T${e}:00` }, d.NOW);
++    lastRequest = { start: `${day}T${s}:00`, end: `${day}T${e}:00` };
++    lastDecision = checkAvailability(d.room, d.bookings, lastRequest, d.NOW);
++    const r = lastDecision;
+     box.className = r.available ? "ok" : "bad";
+     box.textContent = r.available ? "✓ Available" : `✗ Unavailable - ${r.reason}`;
++    explainBtn.disabled = false;
++    expBox.className = ""; expBox.textContent = "";
++  });
++
++  // Optional explanation (mock LLM). ?mock=fail|timeout|slow|empty|long|contradict is for testing only.
++  const X = window.SmartCampusExplain;
++  const mode = new URLSearchParams(location.search).get("mock") || "ok";
++  const adapter = X.createMockAdapter(mode);
++  const explainBtn = document.getElementById("explain");
++  const expBox = document.getElementById("explanation");
++  let lastDecision = null, lastRequest = null;
++
++  explainBtn.addEventListener("click", async () => {
++    if (!lastDecision) return;
++    explainBtn.disabled = true;
++    expBox.className = "show"; expBox.textContent = "Preparing explanation...";
++    const out = await X.explainAvailability(lastDecision, lastRequest, d.room, adapter,
++      { maxDurationMin: d.MAX_DURATION_MIN });
++    expBox.textContent = out.text;
++    const note = document.createElement("small");
++    note.textContent = out.source === "model" ? "AI explanation (mock model) - the decision above is final."
++                                              : "Standard explanation (AI unavailable) - the decision above is final.";
++    expBox.appendChild(note);
++    explainBtn.disabled = false;
+   });
+ </script>
+ </body>
+diff --git a/src/availability.js b/src/availability.js
+index 5b767f2..98dfc64 100644
+--- a/src/availability.js
++++ b/src/availability.js
+@@ -12,21 +12,22 @@ function checkAvailability(room, bookings, request, now) {
+   const end = new Date(request.end);
+ 
+   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()))
+-    return { available: false, reason: "Invalid date or time" };
+-  if (start >= end) return { available: false, reason: "Start must be before end" };
+-  if (start < now) return { available: false, reason: "Request is in the past" };
++    return { available: false, code: "INVALID_TIME", reason: "Invalid date or time" };
++  if (start >= end) return { available: false, code: "START_NOT_BEFORE_END", reason: "Start must be before end" };
++  if (start < now) return { available: false, code: "PAST", reason: "Request is in the past" };
+   if ((end - start) / 60000 > config.MAX_DURATION_MIN)
+-    return { available: false, reason: `Maximum duration is ${config.MAX_DURATION_MIN} minutes` };
+-  if (room.blocked) return { available: false, reason: "Room is blocked" };
++    return { available: false, code: "TOO_LONG", reason: `Maximum duration is ${config.MAX_DURATION_MIN} minutes` };
++  if (room.blocked) return { available: false, code: "BLOCKED", reason: "Room is blocked" };
+ 
+   // Copy before sorting so the caller's bookings array is never changed
+   const sorted = [...bookings].sort((a, b) => new Date(a.start) - new Date(b.start));
+   for (const b of sorted) {
+     if (b.roomId !== room.id) continue;
+     if (overlaps(start, end, new Date(b.start), new Date(b.end)))
+-      return { available: false, reason: `Overlaps booking ${b.id}` };
++      return { available: false, code: "OVERLAP", reason: `Overlaps booking ${b.id}`,
++               conflict: { id: b.id, start: b.start, end: b.end } };
+   }
+-  return { available: true, reason: "Available" };
++  return { available: true, code: "AVAILABLE", reason: "Available" };
+ }
+ 
+ if (typeof module !== "undefined") module.exports = { checkAvailability, overlaps };
+diff --git a/src/explain.js b/src/explain.js
+new file mode 100644
+index 0000000..3f4a8b6
+--- /dev/null
++++ b/src/explain.js
+@@ -0,0 +1,111 @@
++// Optional "Explain availability" feature (Smart Campus, Practice #11).
++// The deterministic decision from checkAvailability() is authoritative; this module only explains it.
++
++const CODES = ["AVAILABLE", "INVALID_TIME", "START_NOT_BEFORE_END", "PAST", "TOO_LONG", "BLOCKED", "OVERLAP"];
++const MAX_TEXT = 300;
++const DEFAULT_TIMEOUT_MS = 3000;
++
++// Prompt C (chosen in Task #04). Sent together with the structured context.
++const SYSTEM_PROMPT =
++  "You explain a room-availability decision to a student. Use ONLY the facts in the JSON context. " +
++  "The decision field is final: never change it, never contradict it, never guess other rooms, times or people. " +
++  "Write 1-2 short, polite sentences (max 300 characters) that state the decision and the reason code in plain words. " +
++  "If code is OVERLAP, name the conflicting booking id and its time. Do not suggest other free times. " +
++  "If a fact is missing, do not invent it.";
++
++const cut = (v) => String(v ?? "").slice(0, 40);
++const hhmm = (s) => (/T\d{2}:\d{2}/.test(s) ? s.slice(11, 16) : "?");
++
++function isValidDecision(d) {
++  return !!d && typeof d === "object" && typeof d.available === "boolean" &&
++    CODES.includes(d.code) && d.available === (d.code === "AVAILABLE");
++}
++
++// Only whitelisted, fictional facts go to the model.
++function buildContext(decision, request, room, maxDurationMin) {
++  const start = cut(request && request.start);
++  const end = cut(request && request.end);
++  const ctx = {
++    roomName: cut(room && room.name),
++    date: start.slice(0, 10),
++    start: hhmm(start),
++    end: hhmm(end),
++    decision: decision.available ? "AVAILABLE" : "UNAVAILABLE",
++    code: decision.code,
++    maxDurationMin,
++  };
++  if (decision.code === "OVERLAP" && decision.conflict) {
++    ctx.conflictingBookingId = cut(decision.conflict.id);
++    ctx.conflictStart = hhmm(decision.conflict.start);
++    ctx.conflictEnd = hhmm(decision.conflict.end);
++  }
++  return ctx;
++}
++
++// Text used when the model cannot be used. Built only from the decision.
++function fallbackText(decision, ctx, prefix = "") {
++  const room = ctx.roomName || "The room";
++  return (prefix + (decision.available
++    ? `${room} is available for the requested time.`
++    : `${room} is unavailable: ${decision.reason}.`)).slice(0, MAX_TEXT);
++}
++
++// Mock LLM adapter: no network, no API key. Produces text from the structured context only.
++// mode is for testing failure paths: ok | fail | timeout | slow | empty | long | contradict
++function createMockAdapter(mode = "ok", delayMs = 150) {
++  return async function mockLlmAdapter(systemPrompt, ctx) {
++    if (mode === "fail") throw new Error("Simulated API failure (HTTP 503)");
++    const wait = mode === "timeout" ? 10000 : mode === "slow" ? 1000 : delayMs;
++    await new Promise((r) => setTimeout(r, wait));
++    if (mode === "empty") return "   ";
++    if (mode === "long") return "Room 301 is available. ".repeat(30);
++    if (mode === "contradict") return ctx.decision === "AVAILABLE" ? "Room 301 is unavailable." : "Good news, Room 301 is available.";
++    const room = ctx.roomName.replace(/\s*\(.*\)$/, "");
++    const when = `${ctx.date} ${ctx.start}-${ctx.end}`;
++    switch (ctx.code) {
++      case "AVAILABLE": return `${room} is available on ${when} because no existing booking overlaps this time.`;
++      case "OVERLAP": return `${room} is unavailable on ${when} because it overlaps booking ${ctx.conflictingBookingId} (${ctx.conflictStart}-${ctx.conflictEnd}). Please choose a time that does not overlap it.`;
++      case "PAST": return `${room} cannot be booked for ${when} because this time is in the past.`;
++      case "TOO_LONG": return `${room} cannot be booked for ${when} because it is longer than the ${ctx.maxDurationMin}-minute maximum.`;
++      case "BLOCKED": return `${room} is unavailable because the room is blocked.`;
++      case "START_NOT_BEFORE_END": return `${room} is unavailable because the start time must be before the end time.`;
++      default: return "The date or time you entered is not valid, so the request is unavailable.";
++    }
++  };
++}
++
++// Words that state a negative decision. "overlaps" alone is not negative ("no booking overlaps").
++const NEGATIVE = /\b(unavailable|not available|cannot be booked|can't be booked|is blocked)\b/i;
++const POSITIVE = /\bis available\b/i;
++
++function validateOutput(text, ctx) {
++  if (typeof text !== "string" || !text.trim()) return "empty output";
++  if (text.length > MAX_TEXT) return "output too long";
++  if (ctx.decision === "AVAILABLE" && NEGATIVE.test(text)) return "contradicts decision";
++  if (ctx.decision === "UNAVAILABLE" && POSITIVE.test(text) && !NEGATIVE.test(text)) return "contradicts decision";
++  if (ctx.code === "OVERLAP" && ctx.conflictingBookingId && !text.includes(ctx.conflictingBookingId)) return "missing conflicting booking";
++  return null;
++}
++
++async function explainAvailability(decision, request, room, adapter, options = {}) {
++  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
++  const maxDurationMin = options.maxDurationMin ?? 120;
++  if (!isValidDecision(decision)) return { text: "No valid availability decision to explain.", source: "fallback", error: "invalid decision" };
++  const ctx = buildContext(decision, request, room, maxDurationMin);
++  let timer;
++  try {
++    const timeout = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error("timeout")), timeoutMs); });
++    const text = await Promise.race([adapter(SYSTEM_PROMPT, ctx), timeout]);
++    const problem = validateOutput(text, ctx);
++    if (problem) return { text: fallbackText(decision, ctx), source: "fallback", error: problem };
++    return { text: text.trim(), source: "model" };
++  } catch (e) {
++    return { text: fallbackText(decision, ctx, "Explanation service unavailable. "), source: "fallback", error: e.message };
++  } finally {
++    clearTimeout(timer);
++  }
++}
++
++const api = { CODES, SYSTEM_PROMPT, MAX_TEXT, buildContext, createMockAdapter, validateOutput, explainAvailability, isValidDecision };
++if (typeof module !== "undefined") module.exports = api;
++else window.SmartCampusExplain = api;
+diff --git a/tests/explain.test.js b/tests/explain.test.js
+new file mode 100644
+index 0000000..346388b
+--- /dev/null
++++ b/tests/explain.test.js
+@@ -0,0 +1,104 @@
++// Practice #11 - tests for the optional "Explain availability" feature. Run: npm test
++const test = require("node:test");
++const assert = require("node:assert/strict");
++const { NOW, room, bookings } = require("../src/data");
++const { checkAvailability } = require("../src/availability");
++const X = require("../src/explain");
++
++const fresh = () => structuredClone(bookings);
++const req = (s, e, day = "2026-10-27") => ({ start: `${day}T${s}:00`, end: `${day}T${e}:00` });
++const decide = (r, rm = room) => checkAvailability(rm, fresh(), r, NOW);
++const explain = (dec, r, mode = "ok", opts = {}) =>
++  X.explainAvailability(dec, r, room, X.createMockAdapter(mode, 5), { timeoutMs: 200, ...opts });
++
++test("X01 available slot -> model text says available, decision unchanged", async () => {
++  const r = req("13:00", "14:00"); const dec = decide(r); const before = JSON.stringify(dec);
++  const out = await explain(dec, r);
++  assert.equal(dec.code, "AVAILABLE");
++  assert.equal(out.source, "model");
++  assert.match(out.text, /is available/);
++  assert.doesNotMatch(out.text, /unavailable|not available/i);
++  assert.equal(JSON.stringify(dec), before);
++});
++
++test("X02 overlap -> names conflicting booking B1 and its time", async () => {
++  const r = req("12:30", "13:30"); const dec = decide(r); const out = await explain(dec, r);
++  assert.equal(dec.code, "OVERLAP");
++  assert.equal(out.source, "model");
++  assert.match(out.text, /B1 \(12:00-13:00\)/);
++});
++
++test("X03 blocked room -> explanation says blocked", async () => {
++  const r = req("11:00", "11:30"); const dec = decide(r, { ...room, blocked: true }); const out = await explain(dec, r);
++  assert.equal(dec.code, "BLOCKED");
++  assert.match(out.text, /blocked/);
++});
++
++test("X04 invalid time -> INVALID_TIME, explanation says not valid", async () => {
++  const r = { start: "abc", end: "xyz" }; const dec = decide(r); const out = await explain(dec, r);
++  assert.equal(dec.code, "INVALID_TIME");
++  assert.equal(dec.available, false);
++  assert.match(out.text, /not valid/);
++});
++
++test("X05 past time -> PAST, explanation says in the past", async () => {
++  const r = req("08:00", "08:30"); const dec = decide(r); const out = await explain(dec, r);
++  assert.equal(dec.code, "PAST");
++  assert.match(out.text, /in the past/);
++});
++
++test("X06 empty input -> no valid decision, adapter is never called", async () => {
++  let called = false;
++  const spy = async () => { called = true; return "x"; };
++  const out = await X.explainAvailability(null, {}, room, spy);
++  assert.equal(out.source, "fallback");
++  assert.equal(called, false);
++});
++
++test("X07 very long input -> INVALID_TIME and context strings are cut to 40 chars", async () => {
++  const long = "2026-10-27T13:00:00" + "A".repeat(10000);
++  const r = { start: long, end: long }; const dec = decide(r);
++  let seen;
++  const spy = async (p, ctx) => { seen = ctx; return "The date or time you entered is not valid, so the request is unavailable."; };
++  const out = await X.explainAvailability(dec, r, room, spy);
++  assert.equal(dec.code, "INVALID_TIME");
++  assert.ok(JSON.stringify(seen).length < 400);
++  assert.ok(out.text.length <= X.MAX_TEXT);
++});
++
++test("X08 timeout -> fallback text, decision unchanged", async () => {
++  const r = req("13:00", "14:00"); const dec = decide(r); const before = JSON.stringify(dec);
++  const t0 = Date.now();
++  const out = await explain(dec, r, "timeout", { timeoutMs: 100 });
++  assert.equal(out.source, "fallback");
++  assert.equal(out.error, "timeout");
++  assert.ok(Date.now() - t0 < 1000, "must not wait for the slow model");
++  assert.equal(JSON.stringify(dec), before);
++});
++
++test("X09 simulated API failure -> fallback with deterministic reason", async () => {
++  const r = req("12:30", "13:30"); const dec = decide(r); const out = await explain(dec, r, "fail");
++  assert.equal(out.source, "fallback");
++  assert.match(out.text, /Explanation service unavailable\. .*Overlaps booking B1/);
++});
++
++test("X10 contradicting model output is rejected", async () => {
++  for (const [s, e] of [["13:00", "14:00"], ["12:30", "13:30"]]) {
++    const r = req(s, e); const dec = decide(r); const out = await explain(dec, r, "contradict");
++    assert.equal(out.source, "fallback");
++    assert.equal(out.error, "contradicts decision");
++  }
++});
++
++test("X11 empty and too long model output are rejected", async () => {
++  const r = req("13:00", "14:00"); const dec = decide(r);
++  assert.equal((await explain(dec, r, "empty")).error, "empty output");
++  assert.equal((await explain(dec, r, "long")).error, "output too long");
++});
++
++test("X12 context holds only whitelisted facts (no bookings list, no personal data)", () => {
++  const r = req("12:30", "13:30"); const dec = decide(r);
++  const ctx = X.buildContext(dec, r, room, 120);
++  assert.deepEqual(Object.keys(ctx).sort(), ["code", "conflictEnd", "conflictStart", "conflictingBookingId",
++    "date", "decision", "end", "maxDurationMin", "roomName", "start"]);
++});

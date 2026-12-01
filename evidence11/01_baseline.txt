@@ -1,0 +1,52 @@
+== Task #01 baseline, checkpoint tag: checkpoint-before-pw11 ==
+
+$ git log --oneline -3
+4182dbb Register: R3 mitigated by approved AGENTS.md
+353b4db Add AGENTS.md (approved by Ganibek Mariya, risk R3)
+931b87b Clean mitigation diffs in evidence
+
+$ npm test   # tests
+ok 1 - R01 overlaps: touching endpoints are not overlaps
+ok 2 - R02 AC4 one minute into a booking is still rejected
+ok 3 - R03 AC2 exactly 120 min in a free slot is accepted
+ok 4 - R04 AC5 bookings order is preserved after check
+ok 5 - T01 AC1 rejects start == end
+ok 6 - T02 AC1 rejects start > end
+ok 7 - T03 AC1 rejects request in the past
+ok 8 - T04 AC2 accepts exactly 120 minutes
+ok 9 - T05 AC2 rejects 121 minutes
+ok 10 - T06 AC3 rejects blocked room
+ok 11 - T07 AC4 rejects real overlap
+ok 12 - T08 AC4 allows booking that starts when another ends (13:00)
+ok 13 - T09 AC4 allows booking that ends when another starts (15:00)
+ok 14 - T10 AC5 does not modify the bookings array
+ok 15 - T11 AC5 returns a Boolean decision
+ok 16 - T12 AC1 rejects invalid or missing date/time strings (risk R1)
+# tests 16
+# pass 16
+# fail 0
+[exit code: 0]
+
+$ npm run build   # build
+npm error Missing script: "build"
+npm error
+[exit code: 1]
+
+$ npm run lint   # lint
+npm error Missing script: "lint"
+[exit code: 1]
+
+$ node --check src/*.js   # syntax check instead of build
+ok src/availability.buggy.js
+ok src/availability.js
+ok src/data.js
+
+$ grep -n "function checkAvailability" src/availability.js   # availability function
+10:function checkAvailability(room, bookings, request, now) {
+$ grep -n "id=\"check\"\|id=\"result\"\|addEventListener" index.html   # UI component
+38:    <button id="check">Check availability</button>
+41:  <div id="result" role="status" aria-live="polite"></div>
+58:  document.getElementById("check").addEventListener("click", () => {
+$ ls AGENTS.md README.md   # repository instructions
+AGENTS.md
+README.md

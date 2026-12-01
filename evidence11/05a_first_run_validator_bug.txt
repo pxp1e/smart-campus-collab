@@ -1,0 +1,7 @@
+$ npm test   # first run of new feature tests
+not ok 17 - X01 available slot -> model text says available, decision unchanged
+  expected: 'model'
+  actual: 'fallback'
+# tests 28
+# pass 27
+# fail 1

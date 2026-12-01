@@ -1,0 +1,35 @@
+diff --git a/index.html b/index.html
+index a1e9921..84a09ee 100644
+--- a/index.html
++++ b/index.html
+@@ -68,6 +68,9 @@
+     const s = document.getElementById("start").value;
+     const e = document.getElementById("end").value;
+     const box = document.getElementById("result");
++    // Review F1: forget the previous decision first, so an old explanation can never be shown again
++    lastDecision = null; lastRequest = null;
++    explainBtn.disabled = true; expBox.className = ""; expBox.textContent = "";
+     if (!day || !s || !e) {
+       box.className = "bad"; box.textContent = "✗ Fill in date, start and end."; return;
+     }
+diff --git a/src/explain.js b/src/explain.js
+index 3f4a8b6..d7819ca 100644
+--- a/src/explain.js
++++ b/src/explain.js
+@@ -75,13 +75,13 @@ function createMockAdapter(mode = "ok", delayMs = 150) {
+ }
+ 
+ // Words that state a negative decision. "overlaps" alone is not negative ("no booking overlaps").
+-const NEGATIVE = /\b(unavailable|not available|cannot be booked|can't be booked|is blocked)\b/i;
+-const POSITIVE = /\bis available\b/i;
++const NEGATIVE = /\bunavailable\b|\b(?:not|isn't|no longer)\s+(?:available|free|bookable)\b|\bcan(?:not|'t)\s+be\s+booked\b|\bis blocked\b/i;
++const POSITIVE = /\bis (?:available|free)\b/i;
+ 
+ function validateOutput(text, ctx) {
+   if (typeof text !== "string" || !text.trim()) return "empty output";
+   if (text.length > MAX_TEXT) return "output too long";
+-  if (ctx.decision === "AVAILABLE" && NEGATIVE.test(text)) return "contradicts decision";
++  if (ctx.decision === "AVAILABLE" && (NEGATIVE.test(text) || !POSITIVE.test(text))) return "contradicts decision";
+   if (ctx.decision === "UNAVAILABLE" && POSITIVE.test(text) && !NEGATIVE.test(text)) return "contradicts decision";
+   if (ctx.code === "OVERLAP" && ctx.conflictingBookingId && !text.includes(ctx.conflictingBookingId)) return "missing conflicting booking";
+   return null;
