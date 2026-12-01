@@ -1,0 +1,39 @@
+ok 1 - R01 overlaps: touching endpoints are not overlaps
+ok 2 - R02 AC4 one minute into a booking is still rejected
+ok 3 - R03 AC2 exactly 120 min in a free slot is accepted
+ok 4 - R04 AC5 bookings order is preserved after check
+ok 5 - T01 AC1 rejects start == end
+ok 6 - T02 AC1 rejects start > end
+ok 7 - T03 AC1 rejects request in the past
+ok 8 - T04 AC2 accepts exactly 120 minutes
+ok 9 - T05 AC2 rejects 121 minutes
+ok 10 - T06 AC3 rejects blocked room
+ok 11 - T07 AC4 rejects real overlap
+ok 12 - T08 AC4 allows booking that starts when another ends (13:00)
+ok 13 - T09 AC4 allows booking that ends when another starts (15:00)
+ok 14 - T10 AC5 does not modify the bookings array
+ok 15 - T11 AC5 returns a Boolean decision
+ok 16 - T12 AC1 rejects invalid or missing date/time strings (risk R1)
+ok 17 - D01 duration 0 minutes is rejected as start not before end
+ok 18 - D02 duration 120 minutes is available
+ok 19 - D03 duration 121 minutes: TOO_LONG with requested minutes and latest end time
+ok 20 - D04 overlap is still unavailable
+ok 21 - D05 blocked room is still unavailable
+ok 22 - D06 adjacent intervals are still available
+ok 23 - D07 existing bookings stay unchanged after every check
+ok 24 - X01 available slot -> model text says available, decision unchanged
+ok 25 - X02 overlap -> names conflicting booking B1 and its time
+ok 26 - X03 blocked room -> explanation says blocked
+ok 27 - X04 invalid time -> INVALID_TIME, explanation says not valid
+ok 28 - X05 past time -> PAST, explanation says in the past
+ok 29 - X06 empty input -> no valid decision, adapter is never called
+ok 30 - X07 very long input -> INVALID_TIME and context strings are cut to 40 chars
+ok 31 - X08 timeout -> fallback text, decision unchanged
+ok 32 - X09 simulated API failure -> fallback with deterministic reason
+ok 33 - X10 contradicting model output is rejected
+ok 34 - X11 empty and too long model output are rejected
+ok 35 - X12 context holds only whitelisted facts (no bookings list, no personal data)
+ok 36 - X13 (review F4) negative phrasings are rejected for an AVAILABLE decision
+# tests 36
+# pass 36
+# fail 0
